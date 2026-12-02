@@ -33,6 +33,7 @@
 #include <wtf/FileSystem.h>
 #include <wtf/MainThread.h>
 #include <wtf/MappedFileData.h>
+#include <wtf/Scope.h>
 #include <wtf/StdLibExtras.h>
 #include <wtf/text/MakeString.h>
 
@@ -1073,5 +1074,32 @@ TEST_F(FileSystemTest, createTemporaryFileInDirectoryWithSuffix)
 }
 #endif // !PLATFORM(PLAYSTATION)
 #endif // !OS(WINDOWS)
+
+#if PLATFORM(COCOA)
+TEST_F(FileSystemTest, extractArchiveInTemporaryDirectory)
+{
+    auto sourceDirectory = FileSystem::pathByAppendingComponent(tempEmptyFolderPath(), "source"_s);
+    ASSERT_TRUE(FileSystem::makeAllDirectories(sourceDirectory));
+    createTestFile(FileSystem::pathByAppendingComponent(sourceDirectory, "resource.txt"_s));
+
+    auto zipPath = FileSystem::createTemporaryZipArchive(sourceDirectory);
+    ASSERT_FALSE(zipPath.isNull());
+    auto removeZip = makeScopeExit([&] {
+        FileSystem::deleteFile(zipPath);
+    });
+
+    auto archive = FileSystem::extractTemporaryZipArchive(zipPath, tempEmptyFolderPath());
+    ASSERT_TRUE(archive);
+    EXPECT_EQ(FileSystem::parentPath(archive->rootDirectory), tempEmptyFolderPath());
+    EXPECT_EQ(FileSystem::parentPath(archive->resourceDirectory), archive->rootDirectory);
+    EXPECT_TRUE(FileSystem::fileExists(FileSystem::pathByAppendingComponent(archive->resourceDirectory, "resource.txt"_s)));
+}
+
+TEST_F(FileSystemTest, failedArchiveExtractionRemovesTemporaryDirectory)
+{
+    EXPECT_FALSE(FileSystem::extractTemporaryZipArchive(tempFilePath(), tempEmptyFolderPath()));
+    EXPECT_TRUE(FileSystem::listDirectory(tempEmptyFolderPath()).isEmpty());
+}
+#endif // PLATFORM(COCOA)
 
 } // namespace TestWebKitAPI

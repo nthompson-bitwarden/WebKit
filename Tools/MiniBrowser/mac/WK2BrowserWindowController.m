@@ -911,9 +911,8 @@ static BOOL areEssentiallyEqual(double a, double b)
     WK2BrowserWindowController *controller = [[WK2BrowserWindowController alloc] initWithConfiguration:configuration windowFeatures:windowFeatures];
     if (navigationAction._hasOpener)
         controller->_openerController = self;
-    [controller.window makeKeyAndOrderFront:self];
-
     [[[NSApplication sharedApplication] browserAppDelegate] didCreateBrowserWindowController:controller];
+    [controller.window makeKeyAndOrderFront:self];
 
     return controller->_webView;
 }
@@ -1819,9 +1818,8 @@ static const NSUInteger findMaxMatchCount = 1000;
     _configuration.preferences._siteIsolationEnabled = siteIsolated;
 
     WK2BrowserWindowController *controller = [[WK2BrowserWindowController alloc] initWithConfiguration:configuration];
-    [controller.window makeKeyAndOrderFront:self];
-
     [[[NSApplication sharedApplication] browserAppDelegate] didCreateBrowserWindowController:controller];
+    [controller.window makeKeyAndOrderFront:self];
 
     [controller->_webView _restoreSessionState:sessionState andNavigate:YES];
 }

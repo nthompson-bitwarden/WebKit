@@ -12,9 +12,9 @@ async def test_uninstall(bidi_session, extension_data):
             "path": extension_data["path"],
         }
     )
-    await bidi_session.web_extension.uninstall(
-        extension=web_extension
-    )
+    result = await bidi_session.web_extension.uninstall(extension=web_extension)
+    assert result == {}
+
     # proof that the uninstall was successful
     with pytest.raises(error.NoSuchWebExtensionException):
         await bidi_session.web_extension.uninstall(

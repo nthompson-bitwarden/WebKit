@@ -1675,6 +1675,8 @@
 		5CFC9C812B71809600F8D289 /* CoreIPCCFDictionary.mm in Sources */ = {isa = PBXBuildFile; fileRef = 5CFC9C7F2B717EFA00F8D289 /* CoreIPCCFDictionary.mm */; };
 		5EEC724C2DC1B30700D012DD /* BidiStorageAgent.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5EEC724B2DC1B30700D012DD /* BidiStorageAgent.cpp */; };
 		5EEC724E2DC1B31800D012DD /* BidiStorageAgent.h in Headers */ = {isa = PBXBuildFile; fileRef = 5EEC724D2DC1B31300D012DD /* BidiStorageAgent.h */; };
+		935FBD4682E9165479B9AB2B /* BidiWebExtensionAgent.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 2FB43273ABD87784D14F7DB7 /* BidiWebExtensionAgent.cpp */; };
+		F2DAB8930EBD2B3281FA4EA7 /* BidiWebExtensionAgent.h in Headers */ = {isa = PBXBuildFile; fileRef = B3EDADDC4C5C9FD00EF98BA5 /* BidiWebExtensionAgent.h */; };
 		5EEC72502DC1B32100D012DD /* BidiSessionAgent.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5EEC724F2DC1B32000D012DD /* BidiSessionAgent.cpp */; };
 		5EEC72522DC1B32300D012DD /* BidiSessionAgent.h in Headers */ = {isa = PBXBuildFile; fileRef = 5EEC72512DC1B32200D012DD /* BidiSessionAgent.h */; };
 		5EEC72542DC1B32500D012DD /* BidiEventNames.h in Headers */ = {isa = PBXBuildFile; fileRef = 5EEC72532DC1B32400D012DD /* BidiEventNames.h */; };
@@ -7050,6 +7052,9 @@
 		5EB592AB2DC2049A0058664B /* BidiStorage.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = BidiStorage.json; sourceTree = "<group>"; };
 		5EEC724B2DC1B30700D012DD /* BidiStorageAgent.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = BidiStorageAgent.cpp; sourceTree = "<group>"; };
 		5EEC724D2DC1B31300D012DD /* BidiStorageAgent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BidiStorageAgent.h; sourceTree = "<group>"; };
+		C771177B927D266B1FE25873 /* BidiWebExtension.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = BidiWebExtension.json; sourceTree = "<group>"; };
+		2FB43273ABD87784D14F7DB7 /* BidiWebExtensionAgent.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = BidiWebExtensionAgent.cpp; sourceTree = "<group>"; };
+		B3EDADDC4C5C9FD00EF98BA5 /* BidiWebExtensionAgent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BidiWebExtensionAgent.h; sourceTree = "<group>"; };
 		5EEC724F2DC1B32000D012DD /* BidiSessionAgent.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = BidiSessionAgent.cpp; sourceTree = "<group>"; };
 		5EEC72512DC1B32200D012DD /* BidiSessionAgent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BidiSessionAgent.h; sourceTree = "<group>"; };
 		5EEC72532DC1B32400D012DD /* BidiEventNames.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BidiEventNames.h; sourceTree = "<group>"; };
@@ -15629,9 +15634,9 @@
 		91D970D523DA6D500057DBC3 /* Agents */ = {
 			isa = PBXGroup;
 			children = (
-				9197940423DBC4BB00257892 /* InspectorBrowserAgent.cpp */,
 				D2CB01DAB4428B76CDA8AEDE /* InspectorBackendSyncState.cpp */,
 				EB43329193327F9D842EE006 /* InspectorBackendSyncState.h */,
+				9197940423DBC4BB00257892 /* InspectorBrowserAgent.cpp */,
 				9197940323DBC4BB00257892 /* InspectorBrowserAgent.h */,
 				AA1057000000000000000001 /* InspectorStorageAgent.cpp */,
 				AA1057000000000000000002 /* InspectorStorageAgent.h */,
@@ -15882,6 +15887,8 @@
 				5EEC724D2DC1B31300D012DD /* BidiStorageAgent.h */,
 				F3A94F002DB6F3310023CE9D /* BidiUserContext.cpp */,
 				F3A94EFF2DB6F3310023CE9D /* BidiUserContext.h */,
+				2FB43273ABD87784D14F7DB7 /* BidiWebExtensionAgent.cpp */,
+				B3EDADDC4C5C9FD00EF98BA5 /* BidiWebExtensionAgent.h */,
 				DCCB565EDBD4471CBF56BE45 /* InspectorPassthroughChannel.cpp */,
 				4B7C93E896284D3C811021EC /* InspectorPassthroughChannel.h */,
 				995226D5207D184600F78420 /* SimulatedInputDispatcher.cpp */,
@@ -15907,6 +15914,7 @@
 				996D00432D7AA0CD0049C7D8 /* BidiScript.json */,
 				99965A552DA096EF0039DFF5 /* BidiSession.json */,
 				5EB592AB2DC2049A0058664B /* BidiStorage.json */,
+				C771177B927D266B1FE25873 /* BidiWebExtension.json */,
 			);
 			path = protocol;
 			sourceTree = "<group>";
@@ -18631,6 +18639,7 @@
 				5EEC72522DC1B32300D012DD /* BidiSessionAgent.h in Headers */,
 				5EEC724E2DC1B31800D012DD /* BidiStorageAgent.h in Headers */,
 				F3A94F022DB6F3310023CE9D /* BidiUserContext.h in Headers */,
+				F2DAB8930EBD2B3281FA4EA7 /* BidiWebExtensionAgent.h in Headers */,
 				E164A2F2191AF14E0010737D /* BlobDataFileReferenceWithSandboxExtension.h in Headers */,
 				E170876C16D6CA6900F99226 /* BlobRegistryProxy.h in Headers */,
 				1A5705111BE410E600874AF1 /* BlockSPI.h in Headers */,
@@ -18756,6 +18765,7 @@
 				1AA41AB512C02EC4002BE67B /* EditorState.h in Headers */,
 				DD4DB786280F945A001700D4 /* ElementAttribute.js in Headers */,
 				DD4DB787280F945E001700D4 /* ElementDisplayed.js in Headers */,
+				B30F930A64E768A23B853C1A /* EmulationManager.h in Headers */,
 				BC032DA810F437D10058C15A /* Encoder.h in Headers */,
 				CDCDC99D248FE8DA00A69522 /* EndowmentStateTracker.h in Headers */,
 				56487A242E951686009CB259 /* EnhancedSecurity.h in Headers */,
@@ -18781,7 +18791,6 @@
 				93B42F2F29834B2600DF1D45 /* FileSystemSyncAccessHandleInfo.h in Headers */,
 				00B9661A18E25AE100CE1F88 /* FindClient.h in Headers */,
 				1A90C1F41264FD71003E44D4 /* FindController.h in Headers */,
-				B30F930A64E768A23B853C1A /* EmulationManager.h in Headers */,
 				D6F6CDF82F60DB30007B93C6 /* FindIndicator.h in Headers */,
 				DD4DB789280F9471001700D4 /* FindNodes.js in Headers */,
 				0250C2512B5DCB2000D05C0B /* FindStringCallbackAggregator.h in Headers */,
@@ -18846,6 +18855,7 @@
 				BC33E0D112408E8600360F3F /* InjectedBundleRangeHandle.h in Headers */,
 				BC14DF77120B5B7900826C0C /* InjectedBundleScriptWorld.h in Headers */,
 				CE550E152283752200D28791 /* InsertTextOptions.h in Headers */,
+				C3EE0FDA0234F84002CAF7FD /* InspectorBackendSyncState.h in Headers */,
 				9197940523DBC4BB00257892 /* InspectorBrowserAgent.h in Headers */,
 				AA1057000000000000000006 /* InspectorCookieStoreHelpers.h in Headers */,
 				996B2B9D25E257FF00719379 /* InspectorExtensionDelegate.h in Headers */,
@@ -19121,7 +19131,6 @@
 				1ADC268E29E89FDA005990CA /* ProvisionalFrameCreationParameters.h in Headers */,
 				C3EE0FDA0234F84002CAF7FB /* ProxyingNetworkAgent.h in Headers */,
 				C3EE0FDA0234F84002CAF7FC /* ProxyingPageAgent.h in Headers */,
-				C3EE0FDA0234F84002CAF7FD /* InspectorBackendSyncState.h in Headers */,
 				517B5F7D275E97B6002DC22D /* PushClientConnection.h in Headers */,
 				51EE7B5B2A95B5820016FF78 /* PushClientConnectionMessages.h in Headers */,
 				517B5F95275EBA63002DC22D /* PushMessageForTesting.h in Headers */,
@@ -22526,6 +22535,7 @@
 				5EEC72502DC1B32100D012DD /* BidiSessionAgent.cpp in Sources */,
 				5EEC724C2DC1B30700D012DD /* BidiStorageAgent.cpp in Sources */,
 				F3A94F012DB6F3310023CE9D /* BidiUserContext.cpp in Sources */,
+				935FBD4682E9165479B9AB2B /* BidiWebExtensionAgent.cpp in Sources */,
 				B6DC00362F892F0300FD75E1 /* CALayer+CoreRE.swift in Sources */,
 				4870365830A3CC3B007FE9BB /* CocoaPhoneNumberPossessionManager.swift in Sources */,
 				AD00CE0C2E1A000000000006 /* Concurrency+Extras.swift in Sources */,

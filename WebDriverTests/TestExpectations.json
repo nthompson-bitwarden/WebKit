@@ -5322,16 +5322,19 @@
     },
 
     "imported/w3c/webdriver/tests/bidi/web_extension/install/invalid.py": {
-        "expected": { "all": { "status": ["SKIP"], "bug": "webkit.org/b/288348"}}
+        "expected": {"mac": {"status": ["PASS"]}, "all": {"status": ["SKIP"], "bug": "webkit.org/b/288348"}}
     },
     "imported/w3c/webdriver/tests/bidi/web_extension/install/install.py": {
-        "expected": { "all": { "status": ["SKIP"], "bug": "webkit.org/b/288348"}}
+        "expected": {"mac": {"status": ["PASS"]}, "all": {"status": ["SKIP"], "bug": "webkit.org/b/288348"}}
+    },
+    "imported/w3c/webdriver/tests/bidi/web_extension/install/tabs.py": {
+        "expected": {"mac": {"status": ["PASS"]}, "all": {"status": ["SKIP"], "bug": "webkit.org/b/288348"}}
     },
     "imported/w3c/webdriver/tests/bidi/web_extension/uninstall/invalid.py": {
-        "expected": { "all": { "status": ["SKIP"], "bug": "webkit.org/b/288349"}}
+        "expected": {"mac": {"status": ["PASS"]}, "all": {"status": ["SKIP"], "bug": "webkit.org/b/288349"}}
     },
     "imported/w3c/webdriver/tests/bidi/web_extension/uninstall/uninstall.py": {
-        "expected": { "all": { "status": ["SKIP"], "bug": "webkit.org/b/288349"}}
+        "expected": {"mac": {"status": ["PASS"]}, "all": {"status": ["SKIP"], "bug": "webkit.org/b/288349"}}
     },
 
     "imported/w3c/webdriver/tests/interop/beforeunload_prompt.py": {

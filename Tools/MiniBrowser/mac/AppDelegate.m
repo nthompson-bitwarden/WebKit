@@ -36,6 +36,14 @@
 #import <WebKit/WKPreferencesPrivate.h>
 #import <WebKit/WKProcessPoolPrivate.h>
 #import <WebKit/WKUserContentControllerPrivate.h>
+#import <WebKit/WKWebExtension.h>
+#import <WebKit/WKWebExtensionContext.h>
+#import <WebKit/WKWebExtensionController.h>
+#import <WebKit/WKWebExtensionControllerConfiguration.h>
+#import <WebKit/WKWebExtensionControllerDelegate.h>
+#import <WebKit/WKWebExtensionPrivate.h>
+#import <WebKit/WKWebExtensionTab.h>
+#import <WebKit/WKWebExtensionWindow.h>
 #import <WebKit/WKWebViewConfigurationPrivate.h>
 #import <WebKit/WKWebsiteDataStorePrivate.h>
 #import <WebKit/WebKit.h>
@@ -54,6 +62,7 @@ static const NSString * const kSiteIsolationArgumentString = @"--force-site-isol
 static const NSString * const kWebInspectorArgumentString = @"--web-inspector";
 static const NSString * const kAutomationFileDescriptorArgumentString = @"--automation-fd";
 static const NSString * const kDownloadsDirectoryArgumentString = @"--downloads-directory";
+static const NSString * const kWebExtensionTemporaryDirectoryArgumentString = @"--web-extension-temporary-directory";
 
 static NSString *sTargetURL = nil;
 
@@ -101,9 +110,78 @@ enum {
 
 @end
 
-@interface BrowserAppDelegate () <AutomationConnectionDelegate, _WKAutomationSessionDelegate> {
+@class AutomationExtensionWindow;
+
+// Each AppKit window hosts one web view; an AppKit tab group is one extension window.
+@interface AutomationExtensionTab : NSObject <WKWebExtensionTab>
+@property (nonatomic, weak) WK2BrowserWindowController *browserController;
+@property (nonatomic, weak) AutomationExtensionWindow *extensionWindow;
+@end
+
+@interface AutomationExtensionWindow : NSObject <WKWebExtensionWindow>
+@property (nonatomic, readonly) NSMutableArray<AutomationExtensionTab *> *tabs;
+@property (nonatomic, weak) AutomationExtensionTab *activeTab;
+- (nullable AutomationExtensionTab *)resolvedActiveTab;
+@end
+
+@implementation AutomationExtensionTab
+
+- (id<WKWebExtensionWindow>)windowForWebExtensionContext:(WKWebExtensionContext *)context
+{
+    return self.extensionWindow;
+}
+
+- (WKWebView *)webViewForWebExtensionContext:(WKWebExtensionContext *)context
+{
+    return self.browserController.webView;
+}
+
+@end
+
+@implementation AutomationExtensionWindow
+
+- (instancetype)init
+{
+    self = [super init];
+    if (self)
+        _tabs = [[NSMutableArray alloc] init];
+    return self;
+}
+
+- (NSArray<id<WKWebExtensionTab>> *)tabsForWebExtensionContext:(WKWebExtensionContext *)context
+{
+    return [self.tabs copy];
+}
+
+- (AutomationExtensionTab *)resolvedActiveTab
+{
+    NSWindow *selectedWindow = self.tabs.firstObject.browserController.window.tabGroup.selectedWindow;
+    for (AutomationExtensionTab *tab in self.tabs) {
+        if (tab.browserController.window == selectedWindow)
+            return tab;
+    }
+    return self.tabs.firstObject;
+}
+
+- (id<WKWebExtensionTab>)activeTabForWebExtensionContext:(WKWebExtensionContext *)context
+{
+    return self.activeTab ?: [self resolvedActiveTab];
+}
+
+- (BOOL)isPrivateForWebExtensionContext:(WKWebExtensionContext *)context
+{
+    return !self.tabs.firstObject.browserController.webView.configuration.websiteDataStore.isPersistent;
+}
+
+@end
+
+@interface BrowserAppDelegate () <AutomationConnectionDelegate, _WKAutomationSessionDelegate, WKWebExtensionControllerDelegate> {
     AutomationConnection *_automationConnection;
     _WKAutomationSession *_automationSession;
+    WKWebExtensionController *_automationExtensionController;
+    NSURL *_webExtensionTemporaryDirectoryURL;
+    NSMapTable<NSWindow *, AutomationExtensionTab *> *_automationExtensionTabs;
+    NSMutableOrderedSet<AutomationExtensionWindow *> *_automationExtensionWindows;
 }
 @end
 
@@ -341,6 +419,10 @@ static NSNumber *_currentBadge;
     }
 
     if (self.isControlledByAutomation) {
+        const NSUInteger temporaryDirectoryIndex = [args indexOfObject:kWebExtensionTemporaryDirectoryArgumentString];
+        if (temporaryDirectoryIndex != NSNotFound && temporaryDirectoryIndex + 1 < args.count)
+            _webExtensionTemporaryDirectoryURL = [NSURL fileURLWithPath:args[temporaryDirectoryIndex + 1] isDirectory:YES];
+
         // Under automation, the automation session opens all windows.
         _openNewWindowAtStartup = false;
         // AppKit animates a sheet on the main thread, which blocks for about a quarter of a second
@@ -544,10 +626,9 @@ static NSNumber *_currentBadge;
     if (!newController)
         return;
 
-    [_browserWindowControllers addObject:newController];
-
-    // Add as tab to current window
+    // Add as tab to current window before registering it with the extension controller.
     [keyWindow addTabbedWindow:[newController window] ordered:NSWindowAbove];
+    [self didCreateBrowserWindowController:newController];
     [[newController window] makeKeyAndOrderFront:sender];
     [newController loadURLString:[self targetURL]];
 }
@@ -555,11 +636,104 @@ static NSNumber *_currentBadge;
 - (void)didCreateBrowserWindowController:(BrowserWindowController *)controller
 {
     [_browserWindowControllers addObject:controller];
+    if (!_automationExtensionController || ![controller isKindOfClass:WK2BrowserWindowController.class])
+        return;
+
+    WK2BrowserWindowController *browserController = (WK2BrowserWindowController *)controller;
+    // Loading the window also creates its web view.
+    NSWindow *window = browserController.window;
+    if (browserController.webView.configuration.webExtensionController != _automationExtensionController)
+        return;
+
+    AutomationExtensionWindow *extensionWindow = nil;
+    for (NSWindow *groupWindow in window.tabGroup.windows) {
+        extensionWindow = [_automationExtensionTabs objectForKey:groupWindow].extensionWindow;
+        if (extensionWindow)
+            break;
+    }
+    BOOL isNewExtensionWindow = !extensionWindow;
+    if (isNewExtensionWindow) {
+        extensionWindow = [[AutomationExtensionWindow alloc] init];
+        [_automationExtensionWindows addObject:extensionWindow];
+    }
+
+    AutomationExtensionTab *tab = [[AutomationExtensionTab alloc] init];
+    tab.browserController = browserController;
+    tab.extensionWindow = extensionWindow;
+    [extensionWindow.tabs addObject:tab];
+    [_automationExtensionTabs setObject:tab forKey:window];
+    if (isNewExtensionWindow) {
+        extensionWindow.activeTab = tab;
+        [_automationExtensionController didOpenWindow:extensionWindow];
+    } else {
+        [_automationExtensionController didOpenTab:tab];
+        if (window.tabGroup.selectedWindow == window && extensionWindow.activeTab != tab) {
+            AutomationExtensionTab *previousActiveTab = extensionWindow.activeTab;
+            extensionWindow.activeTab = tab;
+            [_automationExtensionController didActivateTab:tab previousActiveTab:previousActiveTab];
+        }
+    }
+
+    if (window.isKeyWindow)
+        [self automationExtensionWindowDidBecomeKey:window];
 }
 
 - (void)browserWindowWillClose:(NSWindow *)window
 {
+    AutomationExtensionTab *tab = [_automationExtensionTabs objectForKey:window];
+    if (tab) {
+        AutomationExtensionWindow *extensionWindow = tab.extensionWindow;
+        if (extensionWindow.tabs.count == 1) {
+            [_automationExtensionController didCloseWindow:extensionWindow];
+            [_automationExtensionWindows removeObject:extensionWindow];
+            [extensionWindow.tabs removeObject:tab];
+            extensionWindow.activeTab = nil;
+        } else {
+            BOOL wasActiveTab = extensionWindow.activeTab == tab;
+            [extensionWindow.tabs removeObject:tab];
+            if (wasActiveTab)
+                extensionWindow.activeTab = [extensionWindow resolvedActiveTab];
+            [_automationExtensionController didCloseTab:tab windowIsClosing:NO];
+            if (wasActiveTab && extensionWindow.activeTab)
+                [_automationExtensionController didActivateTab:extensionWindow.activeTab previousActiveTab:nil];
+        }
+        [_automationExtensionTabs removeObjectForKey:window];
+    }
     [_browserWindowControllers removeObject:window.windowController];
+}
+
+- (void)automationExtensionWindowDidBecomeKey:(NSWindow *)window
+{
+    AutomationExtensionTab *tab = [_automationExtensionTabs objectForKey:window];
+    AutomationExtensionWindow *extensionWindow = tab.extensionWindow;
+    if (extensionWindow) {
+        if (_automationExtensionWindows.firstObject != extensionWindow) {
+            [_automationExtensionWindows removeObject:extensionWindow];
+            [_automationExtensionWindows insertObject:extensionWindow atIndex:0];
+        }
+        if (extensionWindow.activeTab != tab) {
+            AutomationExtensionTab *previousActiveTab = extensionWindow.activeTab;
+            extensionWindow.activeTab = tab;
+            [_automationExtensionController didActivateTab:tab previousActiveTab:previousActiveTab];
+        }
+    }
+    [_automationExtensionController didFocusWindow:extensionWindow];
+}
+
+- (void)automationWindowDidBecomeKey:(NSNotification *)notification
+{
+    [self automationExtensionWindowDidBecomeKey:notification.object];
+}
+
+- (NSArray<id<WKWebExtensionWindow>> *)webExtensionController:(WKWebExtensionController *)controller openWindowsForExtensionContext:(WKWebExtensionContext *)context
+{
+    return _automationExtensionWindows.array;
+}
+
+- (id<WKWebExtensionWindow>)webExtensionController:(WKWebExtensionController *)controller focusedWindowForExtensionContext:(WKWebExtensionContext *)context
+{
+    NSWindow *keyWindow = NSApp.keyWindow;
+    return keyWindow ? [_automationExtensionTabs objectForKey:keyWindow].extensionWindow : nil;
 }
 
 - (NSSet<BrowserWindowController *> *)browserWindowControllers
@@ -584,6 +758,11 @@ static NSNumber *_currentBadge;
         [self newEditorWindow:self];
     else
         [self newWindow:self];
+}
+
+- (void)applicationWillTerminate:(NSNotification *)aNotification
+{
+    [NSNotificationCenter.defaultCenter removeObserver:self name:NSWindowDidBecomeKeyNotification object:nil];
 }
 
 - (BrowserWindowController *)frontmostBrowserWindowController
@@ -762,6 +941,14 @@ static NSNumber *_currentBadge;
     _automationSession = [[_WKAutomationSession alloc] initWithConfiguration:configuration];
     _automationSession.sessionIdentifier = identifier;
     _automationSession.delegate = self;
+    WKWebExtensionControllerConfiguration *extensionConfiguration = WKWebExtensionControllerConfiguration.nonPersistentConfiguration;
+    extensionConfiguration.webViewConfiguration = self.defaultConfiguration;
+    extensionConfiguration.defaultWebsiteDataStore = self.defaultConfiguration.websiteDataStore;
+    _automationExtensionTabs = [NSMapTable strongToStrongObjectsMapTable];
+    _automationExtensionWindows = [[NSMutableOrderedSet alloc] init];
+    _automationExtensionController = [[WKWebExtensionController alloc] initWithConfiguration:extensionConfiguration];
+    _automationExtensionController.delegate = self;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(automationWindowDidBecomeKey:) name:NSWindowDidBecomeKeyNotification object:nil];
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     [self.defaultConfiguration.processPool _setAutomationSession:_automationSession];
@@ -797,6 +984,69 @@ static NSNumber *_currentBadge;
     [NSApp terminate:nil];
 }
 
+- (void)_automationSession:(_WKAutomationSession *)session loadWebExtensionWithOptions:(_WKAutomationSessionWebExtensionResourceOptions)options resource:(NSString *)resource completionHandler:(void (^)(NSString *))completionHandler
+{
+    NSURL *temporaryArchiveURL = nil;
+    NSURL *resourceURL = nil;
+    if (options == _WKAutomationSessionWebExtensionResourceOptionsBase64) {
+        NSData *archiveData = [[NSData alloc] initWithBase64EncodedString:resource options:0];
+        if (!archiveData.length) {
+            completionHandler(nil);
+            return;
+        }
+        NSURL *temporaryDirectoryURL = _webExtensionTemporaryDirectoryURL ?: [NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES];
+        NSString *filename = [NSString stringWithFormat:@"WebExtension-%@.zip", NSUUID.UUID.UUIDString];
+        temporaryArchiveURL = [temporaryDirectoryURL URLByAppendingPathComponent:filename isDirectory:NO];
+        if (![archiveData writeToURL:temporaryArchiveURL options:NSDataWritingWithoutOverwriting error:nil]) {
+            completionHandler(nil);
+            return;
+        }
+        resourceURL = temporaryArchiveURL;
+    } else {
+        BOOL isDirectory = NO;
+        if (![[NSFileManager defaultManager] fileExistsAtPath:resource isDirectory:&isDirectory] || isDirectory != (options == _WKAutomationSessionWebExtensionResourceOptionsPath)) {
+            completionHandler(nil);
+            return;
+        }
+        resourceURL = [NSURL fileURLWithPath:resource isDirectory:isDirectory];
+    }
+
+    [WKWebExtension _extensionWithResourceBaseURL:resourceURL temporaryDirectoryURL:_webExtensionTemporaryDirectoryURL completionHandler:^(WKWebExtension *extension, NSError *error) {
+        if (temporaryArchiveURL)
+            [[NSFileManager defaultManager] removeItemAtURL:temporaryArchiveURL error:nil];
+
+        if (!extension) {
+            completionHandler(nil);
+            return;
+        }
+
+        WKWebExtensionContext *context = [WKWebExtensionContext contextForExtension:extension];
+        // All automation web views use the session's non-persistent data store.
+        context.hasAccessToPrivateData = YES;
+        for (WKWebExtensionPermission permission in extension.requestedPermissions)
+            [context setPermissionStatus:WKWebExtensionContextPermissionStatusGrantedExplicitly forPermission:permission];
+        for (WKWebExtensionMatchPattern *pattern in extension.requestedPermissionMatchPatterns)
+            [context setPermissionStatus:WKWebExtensionContextPermissionStatusGrantedExplicitly forMatchPattern:pattern];
+        BOOL loaded = [self->_automationExtensionController loadExtensionContext:context error:nil];
+        completionHandler(loaded ? context.uniqueIdentifier : nil);
+    }];
+}
+
+- (WKWebExtensionContext *)_automationSession:(_WKAutomationSession *)session webExtensionContextForIdentifier:(NSString *)identifier
+{
+    for (WKWebExtensionContext *context in _automationExtensionController.extensionContexts) {
+        if ([context.uniqueIdentifier isEqualToString:identifier])
+            return context;
+    }
+    return nil;
+}
+
+- (void)_automationSession:(_WKAutomationSession *)session unloadWebExtensionWithIdentifier:(NSString *)identifier completionHandler:(void (^)(BOOL))completionHandler
+{
+    WKWebExtensionContext *context = [self _automationSession:session webExtensionContextForIdentifier:identifier];
+    completionHandler(context && [_automationExtensionController unloadExtensionContext:context error:nil]);
+}
+
 - (NSWindow *)_frontmostAutomationWindow
 {
     for (NSWindow *window in [NSApp orderedWindows]) {
@@ -812,9 +1062,9 @@ static NSNumber *_currentBadge;
 {
     WKWebViewConfiguration *configuration = [self.defaultConfiguration copy];
     configuration._controlledByAutomation = YES;
+    configuration.webExtensionController = _automationExtensionController;
 
     WK2BrowserWindowController *controller = [[WK2BrowserWindowController alloc] initWithConfiguration:configuration];
-    [self didCreateBrowserWindowController:controller];
 
     // This is what Safari does under WebDriver. A new tab opens in the frontmost automation window,
     // unless that's a popup window, which can't have tabs. The tab isn't selected, so the page in the
@@ -826,7 +1076,9 @@ static NSNumber *_currentBadge;
         NSWindow *selectedWindow = tabGroup.selectedWindow;
         [tabGroup addWindow:controller.window];
         tabGroup.selectedWindow = selectedWindow;
+        [self didCreateBrowserWindowController:controller];
     } else {
+        [self didCreateBrowserWindowController:controller];
         [controller.window makeKeyAndOrderFront:nil];
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"

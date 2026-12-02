@@ -119,12 +119,13 @@ static void terminateProcess(pid_t processID)
 // browser.setDownloadBehavior. The directory is deleted along with the session.
 // MiniBrowser's sandbox lets it write to /private/tmp, but not to $TMPDIR.
 static constexpr auto defaultDownloadsDirectoryTemplate = "/private/tmp/minidriver-downloads-XXXXXX"_s;
+static constexpr auto webExtensionTemporaryDirectoryTemplate = "/private/tmp/minidriver-extensions-XXXXXX"_s;
 
-static std::expected<String, String> createDefaultDownloadsDirectory()
+static std::expected<String, String> createSessionDirectory(ASCIILiteral directoryTemplate)
 {
-    Vector<char> path(defaultDownloadsDirectoryTemplate.spanIncludingNullTerminator());
+    Vector<char> path(directoryTemplate.spanIncludingNullTerminator());
     if (!mkdtemp(path.mutableSpan().data()))
-        return makeUnexpected(makeString("Failed to create a downloads folder at "_s, defaultDownloadsDirectoryTemplate, ": "_s, String::fromUTF8(safeStrerror(errno).span())));
+        return makeUnexpected(makeString("Failed to create a session directory at "_s, directoryTemplate, ": "_s, String::fromUTF8(safeStrerror(errno).span())));
     return String::fromUTF8(unsafeSpan(path.span().data()));
 }
 
@@ -136,6 +137,17 @@ SessionHost::~SessionHost()
 
     if (!m_defaultDownloadsDirectory.isNull())
         FileSystem::deleteNonEmptyDirectory(m_defaultDownloadsDirectory);
+    removeWebExtensionTemporaryDirectory();
+}
+
+void SessionHost::removeWebExtensionTemporaryDirectory()
+{
+    if (m_webExtensionTemporaryDirectory.isNull())
+        return;
+    if (FileSystem::deleteNonEmptyDirectory(m_webExtensionTemporaryDirectory))
+        m_webExtensionTemporaryDirectory = nullString();
+    else
+        RELEASE_LOG_ERROR(SessionHost, "Failed to remove session web extension directory: %s", makeUTF8CString(m_webExtensionTemporaryDirectory));
 }
 
 bool SessionHost::isConnected() const
@@ -176,10 +188,16 @@ std::optional<String> SessionHost::launchBrowser()
     if (posixAccess(browserPath, X_OK))
         return makeString("There is no MiniBrowser next to minidriver, at "_s, browserPathString);
 
-    auto defaultDownloadsDirectory = createDefaultDownloadsDirectory();
+    auto defaultDownloadsDirectory = createSessionDirectory(defaultDownloadsDirectoryTemplate);
     if (!defaultDownloadsDirectory)
         return defaultDownloadsDirectory.error();
     m_defaultDownloadsDirectory = WTF::move(*defaultDownloadsDirectory);
+
+    // Keep both staging files and extracted resources here so the driver can remove them after the browser exits.
+    auto webExtensionTemporaryDirectory = createSessionDirectory(webExtensionTemporaryDirectoryTemplate);
+    if (!webExtensionTemporaryDirectory)
+        return webExtensionTemporaryDirectory.error();
+    m_webExtensionTemporaryDirectory = WTF::move(*webExtensionTemporaryDirectory);
 
     int sockets[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, sockets))
@@ -211,6 +229,8 @@ std::optional<String> SessionHost::launchBrowser()
         arguments.append(makeUTF8CString(argument));
     arguments.append(makeUTF8CString("--downloads-directory"_s));
     arguments.append(makeUTF8CString(m_defaultDownloadsDirectory));
+    arguments.append(makeUTF8CString("--web-extension-temporary-directory"_s));
+    arguments.append(makeUTF8CString(m_webExtensionTemporaryDirectory));
     if (m_capabilities.browserArguments) {
         for (auto& argument : *m_capabilities.browserArguments)
             arguments.append(makeUTF8CString(argument));
@@ -310,6 +330,7 @@ void SessionHost::browserDidExit()
     if (waitpid(std::exchange(m_browserProcessID, 0), &status, 0) > 0)
         RELEASE_LOG(SessionHost, "Browser exited with status %d", status);
 
+    removeWebExtensionTemporaryDirectory();
     connectionDidClose();
 }
 

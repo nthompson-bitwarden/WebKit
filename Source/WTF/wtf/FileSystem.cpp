@@ -301,9 +301,9 @@ String createTemporaryZipArchive(const String&)
     return { };
 }
 
-String extractTemporaryZipArchive(const String&)
+std::optional<ExtractedZipArchive> extractTemporaryZipArchive(const String&, const String&)
 {
-    return { };
+    return std::nullopt;
 }
 
 bool setExcludedFromBackup(const String&, bool)

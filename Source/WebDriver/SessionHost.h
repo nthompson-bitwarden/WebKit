@@ -167,6 +167,7 @@ private:
     void connectionDidClose();
     void browserDidExit();
     void terminateBrowser();
+    void removeWebExtensionTemporaryDirectory();
 #endif
 
     Capabilities m_capabilities;
@@ -201,6 +202,7 @@ private:
     bool m_browserMatchesCapabilities { true };
     pid_t m_browserProcessID { 0 };
     String m_defaultDownloadsDirectory;
+    String m_webExtensionTemporaryDirectory;
     OSObjectPtr<dispatch_io_t> m_channel;
     OSObjectPtr<dispatch_source_t> m_browserExitSource;
     Vector<uint8_t> m_receiveBuffer;

@@ -66,7 +66,7 @@ namespace WebKit {
 static NSString * const generatedBackgroundPageFilename = @"_generated_background_page.html";
 static NSString * const generatedBackgroundServiceWorkerFilename = @"_generated_service_worker.js";
 
-WebExtension::WebExtension(NSBundle *appExtensionBundle, NSURL *resourceURL, RefPtr<API::Error>& outError)
+WebExtension::WebExtension(NSBundle *appExtensionBundle, NSURL *resourceURL, RefPtr<API::Error>& outError, const String& temporaryDirectory)
     : m_bundle(appExtensionBundle)
     , m_resourceBaseURL(resourceURL)
     , m_manifestJSON(JSON::Value::null())
@@ -83,14 +83,13 @@ WebExtension::WebExtension(NSBundle *appExtensionBundle, NSURL *resourceURL, Ref
         }
 
         if (!isDirectory) {
-            auto temporaryDirectory = processFileAndExtractZipArchive(m_resourceBaseURL.fileSystemPath());
-            if (!temporaryDirectory) {
+            auto resourceDirectory = processFileAndExtractZipArchive(m_resourceBaseURL.fileSystemPath(), temporaryDirectory);
+            if (!resourceDirectory) {
                 outError = createError(Error::InvalidArchive);
                 return;
             }
 
-            m_resourceBaseURL = URL::fileURLWithFileSystemPath(temporaryDirectory);
-            m_resourcesAreTemporary = true;
+            m_resourceBaseURL = URL::fileURLWithFileSystemPath(resourceDirectory);
         }
 
 #if PLATFORM(MAC)

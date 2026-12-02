@@ -68,15 +68,21 @@ WK_OBJECT_DEALLOC_IMPL_ON_MAIN_THREAD(WKWebExtension, WebExtension, _webExtensio
 
 + (void)extensionWithResourceBaseURL:(NSURL *)resourceBaseURL completionHandler:(void (^)(WKWebExtension *extension, NSError *error))completionHandler
 {
+    [self _extensionWithResourceBaseURL:resourceBaseURL temporaryDirectoryURL:nil completionHandler:completionHandler];
+}
+
++ (void)_extensionWithResourceBaseURL:(NSURL *)resourceBaseURL temporaryDirectoryURL:(NSURL *)temporaryDirectoryURL completionHandler:(void (^)(WKWebExtension *extension, NSError *error))completionHandler
+{
     NSParameterAssert([resourceBaseURL isKindOfClass:NSURL.class]);
     NSParameterAssert(resourceBaseURL.isFileURL);
+    NSParameterAssert(!temporaryDirectoryURL || ([temporaryDirectoryURL isKindOfClass:NSURL.class] && temporaryDirectoryURL.isFileURL));
 
     // FIXME: <https://webkit.org/b/276194> Make the WebExtension class load data on a background thread.
     // Use an async dispatch in the meantime to prevent clients from expecting synchronous results.
 
     dispatch_async(mainDispatchQueueSingleton(), ^{
         RefPtr<API::Error> error;
-        Ref result = WebKit::WebExtension::create(nil, resourceBaseURL, error);
+        Ref result = WebKit::WebExtension::create(nil, resourceBaseURL, error, String { temporaryDirectoryURL.path });
 
         if (error) {
             completionHandler(nil, wrapper(error));
@@ -359,6 +365,11 @@ WK_OBJECT_DEALLOC_IMPL_ON_MAIN_THREAD(WKWebExtension, WebExtension, _webExtensio
 }
 
 + (void)extensionWithResourceBaseURL:(NSURL *)resourceBaseURL completionHandler:(void (^)(WKWebExtension *extension, NSError *error))completionHandler
+{
+    [self _extensionWithResourceBaseURL:resourceBaseURL temporaryDirectoryURL:nil completionHandler:completionHandler];
+}
+
++ (void)_extensionWithResourceBaseURL:(NSURL *)resourceBaseURL temporaryDirectoryURL:(NSURL *)temporaryDirectoryURL completionHandler:(void (^)(WKWebExtension *extension, NSError *error))completionHandler
 {
     completionHandler(nil, [NSError errorWithDomain:NSCocoaErrorDomain code:NSFeatureUnsupportedError userInfo:nil]);
 }

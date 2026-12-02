@@ -109,14 +109,40 @@ String createTemporaryZipArchive(const String& path)
     return temporaryFile;
 }
 
-String extractTemporaryZipArchive(const String& path)
+static NSString *createTemporaryDirectoryInDirectory(NSString *directory, NSString *directoryPrefix)
 {
-    String temporaryDirectory = createTemporaryDirectory(@"WebKitExtractedArchive");
-    if (!temporaryDirectory)
-        return nullString();
+    if (!directory.length || !directoryPrefix.length)
+        return nil;
 
+    NSString *tempDirectoryComponent = [directoryPrefix stringByAppendingString:@"-XXXXXXXX"];
+    auto tempDirectorySpanIncludingNullTerminator = unsafeSpanIncludingNullTerminator([[directory stringByAppendingPathComponent:tempDirectoryComponent] fileSystemRepresentation]);
+    if (tempDirectorySpanIncludingNullTerminator.empty())
+        return nil;
+
+    const size_t length = tempDirectorySpanIncludingNullTerminator.size() - 1;
+    ASSERT(length <= MAXPATHLEN);
+    if (length > MAXPATHLEN)
+        return nil;
+
+    Vector<char, MAXPATHLEN + 1> path(tempDirectorySpanIncludingNullTerminator.size());
+    memcpySpan(path.mutableSpan(), tempDirectorySpanIncludingNullTerminator);
+
+    if (!mkdtemp(path.mutableSpan().data()))
+        return nil;
+
+    return [[NSFileManager defaultManager] stringWithFileSystemRepresentation:path.span().data() length:length];
+}
+
+std::optional<ExtractedZipArchive> extractTemporaryZipArchive(const String& path, const String& temporaryDirectory)
+{
+    RetainPtr parentDirectory = temporaryDirectory.isEmpty() ? retainPtr(NSTemporaryDirectory()) : temporaryDirectory.createNSString();
+    String rootDirectory = createTemporaryDirectoryInDirectory(parentDirectory.get(), @"WebKitExtractedArchive");
+    if (!rootDirectory)
+        return std::nullopt;
+
+    bool succeeded = false;
     RetainPtr coordinator = adoptNS([[NSFileCoordinator alloc] initWithFilePresenter:nil]);
-    [coordinator coordinateReadingItemAtURL:[NSURL fileURLWithPath:path.createNSString().get()] options:NSFileCoordinatorReadingWithoutChanges error:nullptr byAccessor:[&](NSURL *newURL) mutable {
+    [coordinator coordinateReadingItemAtURL:[NSURL fileURLWithPath:path.createNSString().get()] options:NSFileCoordinatorReadingWithoutChanges error:nullptr byAccessor:[&](NSURL *newURL) {
         auto *options = @{
             bridge_id_cast(kBOMCopierOptionExtractPKZipKey): @YES,
             bridge_id_cast(kBOMCopierOptionSequesterResourcesKey): @YES,
@@ -124,21 +150,24 @@ String extractTemporaryZipArchive(const String& path)
         };
 
         auto copier = BOMCopierNew();
-        if (BOMCopierCopyWithOptions(copier, newURL.path.fileSystemRepresentation, fileSystemRepresentation(temporaryDirectory).legacyCStringPointer(), bridge_cast(options)))
-            temporaryDirectory = nullString();
+        succeeded = !BOMCopierCopyWithOptions(copier, newURL.path.fileSystemRepresentation, fileSystemRepresentation(rootDirectory).legacyCStringPointer(), bridge_cast(options));
         BOMCopierFree(copier);
     }];
 
-    RetainPtr nsTemporaryDirectory = temporaryDirectory.createNSString();
-    auto *contentsOfTemporaryDirectory = [NSFileManager.defaultManager contentsOfDirectoryAtPath:nsTemporaryDirectory.get() error:nil];
-    if (contentsOfTemporaryDirectory.count == 1) {
-        auto *subdirectoryPath = [nsTemporaryDirectory stringByAppendingPathComponent:contentsOfTemporaryDirectory.firstObject];
-        BOOL isDirectory;
-        if ([NSFileManager.defaultManager fileExistsAtPath:subdirectoryPath isDirectory:&isDirectory] && isDirectory)
-            temporaryDirectory = subdirectoryPath;
+    if (!succeeded) {
+        deleteNonEmptyDirectory(rootDirectory);
+        return std::nullopt;
     }
 
-    return temporaryDirectory;
+    String resourceDirectory = rootDirectory;
+    auto entries = listDirectory(rootDirectory);
+    if (entries.size() == 1) {
+        auto subdirectory = pathByAppendingComponent(rootDirectory, entries[0]);
+        if (fileType(subdirectory) == FileType::Directory)
+            resourceDirectory = WTF::move(subdirectory);
+    }
+
+    return ExtractedZipArchive { WTF::move(rootDirectory), WTF::move(resourceDirectory) };
 }
 
 std::pair<String, FileHandle> openTemporaryFile(StringView prefix, StringView suffix, const String& temporaryDirectory)
@@ -177,30 +206,7 @@ std::pair<String, FileHandle> openTemporaryFile(StringView prefix, StringView su
 
 NSString *createTemporaryDirectory(NSString *directoryPrefix)
 {
-    NSString *tempDirectory = NSTemporaryDirectory();
-    if (!tempDirectory || ![tempDirectory length])
-        return nil;
-
-    if (!directoryPrefix || ![directoryPrefix length])
-        return nil;
-
-    NSString *tempDirectoryComponent = [directoryPrefix stringByAppendingString:@"-XXXXXXXX"];
-    auto tempDirectorySpanIncludingNullTerminator = unsafeSpanIncludingNullTerminator([[tempDirectory stringByAppendingPathComponent:tempDirectoryComponent] fileSystemRepresentation]);
-    if (tempDirectorySpanIncludingNullTerminator.empty())
-        return nil;
-
-    const size_t length = tempDirectorySpanIncludingNullTerminator.size() - 1;
-    ASSERT(length <= MAXPATHLEN);
-    if (length > MAXPATHLEN)
-        return nil;
-
-    Vector<char, MAXPATHLEN + 1> path(tempDirectorySpanIncludingNullTerminator.size());
-    memcpySpan(path.mutableSpan(), tempDirectorySpanIncludingNullTerminator);
-
-    if (!mkdtemp(path.mutableSpan().data()))
-        return nil;
-
-    return [[NSFileManager defaultManager] stringWithFileSystemRepresentation:path.span().data() length:length];
+    return createTemporaryDirectoryInDirectory(NSTemporaryDirectory(), directoryPrefix);
 }
 
 String createTemporaryDirectory(const String& directoryPrefix)

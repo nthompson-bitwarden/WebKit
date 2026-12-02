@@ -73,7 +73,7 @@ public:
     }
 
 #if PLATFORM(COCOA)
-    explicit WebExtension(NSBundle *appExtensionBundle, NSURL *resourceURL, RefPtr<API::Error>&);
+    explicit WebExtension(NSBundle *appExtensionBundle, NSURL *resourceURL, RefPtr<API::Error>&, const String& temporaryDirectory = { });
     explicit WebExtension(NSDictionary *manifest, Resources&& = { });
 #else
     explicit WebExtension(GFile *resourcesFile, RefPtr<API::Error>&);
@@ -368,7 +368,7 @@ private:
     static StringResources toStringResources(const Resources&);
     static String resourceKeyForPath(const String&);
 
-    static String processFileAndExtractZipArchive(const String&);
+    String processFileAndExtractZipArchive(const String& path, const String& temporaryDirectory);
 
     bool parseManifest(StringView);
 
@@ -417,7 +417,7 @@ private:
 #endif
 
     URL m_resourceBaseURL;
-    bool m_resourcesAreTemporary { false };
+    String m_temporaryResourceDirectory;
     Ref<const JSON::Value> m_manifestJSON;
     DataResources m_dataResources;
     StringResources m_stringResources;

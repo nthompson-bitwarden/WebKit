@@ -29,6 +29,9 @@ WK_HEADER_AUDIT_BEGIN(nullability, sendability)
 
 @interface WKWebExtension ()
 
+// Extract archives into a subdirectory of temporaryDirectoryURL, if specified.
++ (void)_extensionWithResourceBaseURL:(NSURL *)resourceBaseURL temporaryDirectoryURL:(nullable NSURL *)temporaryDirectoryURL completionHandler:(void (^)(WKWebExtension * _Nullable, NSError * _Nullable))completionHandler WK_API_AVAILABLE(macos(WK_MAC_TBA), ios(WK_IOS_TBA), visionos(WK_XROS_TBA));
+
 - (nullable instancetype)_initWithAppExtensionBundle:(NSBundle *)appExtensionBundle error:(NSError **)error NS_SWIFT_UNAVAILABLE("Use init(appExtensionBundle:).");
 - (nullable instancetype)_initWithResourceBaseURL:(NSURL *)resourceBaseURL error:(NSError **)error NS_SWIFT_UNAVAILABLE("Use init(resourceBaseURL:).");
 - (nullable instancetype)_initWithAppExtensionBundle:(NSBundle *)appExtensionBundle resourceBaseURL:(NSURL *)resourceBaseURL error:(NSError **)error NS_SWIFT_UNAVAILABLE("Use init(appExtensionBundle:resourceBaseURL:).");

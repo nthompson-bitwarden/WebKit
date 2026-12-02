@@ -1,5 +1,6 @@
 import pytest
 import webdriver.bidi.error as error
+from webdriver.bidi.undefined import UNDEFINED
 
 pytestmark = pytest.mark.asyncio
 
@@ -7,6 +8,11 @@ pytestmark = pytest.mark.asyncio
 async def test_uninstall_missing_extension(bidi_session):
     with pytest.raises(error.NoSuchWebExtensionException):
         await bidi_session.web_extension.uninstall(extension="test")
+
+
+async def test_params_extension_missing(bidi_session):
+    with pytest.raises(error.InvalidArgumentException):
+        await bidi_session.web_extension.uninstall(extension=UNDEFINED)
 
 
 @pytest.mark.parametrize("value", [None, False, 42, {}, []])

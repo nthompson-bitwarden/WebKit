@@ -8,7 +8,7 @@ import webdriver
 from urllib.parse import urlsplit, urlunsplit
 
 from tests.support.helpers import deep_update, is_wayland
-from tests.support.web_extension import EXTENSION_DATA
+from tests.support.web_extension import EXTENSION_DATA, minibrowser_extension_data
 from tests.support.inline import build_inline
 from tests.support.http_request import HTTPRequest
 from tests.support.keys import Keys
@@ -179,8 +179,10 @@ def inline(url):
 
 
 @pytest.fixture
-def extension_data(current_session):
+def extension_data(current_session, tmp_path):
     browser_name = current_session.capabilities["browserName"]
+    if browser_name == "MiniBrowser":
+        return minibrowser_extension_data(tmp_path)
 
     return EXTENSION_DATA[browser_name]
 

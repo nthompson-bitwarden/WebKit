@@ -204,11 +204,11 @@ WebExtension::WebExtension(Resources&& resources)
 
 WebExtension::~WebExtension()
 {
-    if (m_resourcesAreTemporary && !m_resourceBaseURL.isEmpty())
-        FileSystem::deleteNonEmptyDirectory(m_resourceBaseURL.fileSystemPath());
+    if (!m_temporaryResourceDirectory.isNull())
+        FileSystem::deleteNonEmptyDirectory(m_temporaryResourceDirectory);
 }
 
-static String convertChromeExtensionToTemporaryZipFile(const String& inputFilePath)
+static String convertChromeExtensionToTemporaryZipFile(const String& inputFilePath, const String& temporaryDirectory)
 {
     // Converts a Chrome extension file to a temporary ZIP file by checking for a valid Chrome extension signature ('Cr24')
     // and copying the contents starting from the ZIP signature ('PK\x03\x04'). Returns a null string if the signatures
@@ -230,9 +230,12 @@ static String convertChromeExtensionToTemporaryZipFile(const String& inputFilePa
         return nullString();
 
     // Create a temporary ZIP file.
-    auto [temporaryFilePath, temporaryFileHandle] = FileSystem::openTemporaryFile("WebKitExtension-"_s, ".zip"_s);
+    auto [temporaryFilePath, temporaryFileHandle] = FileSystem::openTemporaryFile("WebKitExtension-"_s, ".zip"_s, temporaryDirectory);
     if (!temporaryFileHandle)
         return nullString();
+    auto deleteTemporaryFile = makeScopeExit([&] {
+        FileSystem::deleteFile(temporaryFilePath);
+    });
 
     std::array<uint8_t, 4096> buffer;
     bool signatureFound = false;
@@ -274,21 +277,23 @@ static String convertChromeExtensionToTemporaryZipFile(const String& inputFilePa
             return nullString();
     }
 
+    if (!signatureFound)
+        return nullString();
+    deleteTemporaryFile.release();
     return temporaryFilePath;
 }
 
-String WebExtension::processFileAndExtractZipArchive(const String& path)
+String WebExtension::processFileAndExtractZipArchive(const String& path, const String& temporaryDirectory)
 {
-    // Check if the file is a Chrome extension archive and extract it.
-    auto temporaryZipFilePath = convertChromeExtensionToTemporaryZipFile(path);
-    if (!temporaryZipFilePath.isNull()) {
-        auto temporaryDirectory = FileSystem::extractTemporaryZipArchive(temporaryZipFilePath);
-        FileSystem::deleteFile(temporaryZipFilePath);
-        return temporaryDirectory;
-    }
+    auto convertedZipFilePath = convertChromeExtensionToTemporaryZipFile(path, temporaryDirectory);
+    auto archive = FileSystem::extractTemporaryZipArchive(convertedZipFilePath.isNull() ? path : convertedZipFilePath, temporaryDirectory);
+    if (!convertedZipFilePath.isNull())
+        FileSystem::deleteFile(convertedZipFilePath);
+    if (!archive)
+        return nullString();
 
-    // Assume the file is already a ZIP archive and try to extract it.
-    return FileSystem::extractTemporaryZipArchive(path);
+    m_temporaryResourceDirectory = WTF::move(archive->rootDirectory);
+    return WTF::move(archive->resourceDirectory);
 }
 
 bool WebExtension::parseManifest(StringView manifestString)
